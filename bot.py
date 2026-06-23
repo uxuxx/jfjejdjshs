@@ -13,7 +13,7 @@ from telegram.ext import (
     PreCheckoutQueryHandler,
 )
 
-TOKEN = "8615868744:AAF9S1DnVeIZxUL7m1fjOjI1xlV"
+TOKEN = "8831709562:AAEWFMYj3kxeCq8T7qbVqisSdnWcazIq0bk"
 ADMIN_IDS = [297562307, 914990791]
 REQUIRED_CHANNELS = ["@asaltadraws", "@asaltaobshaga"]
 CHANNEL_FOR_CONTESTS = "@asaltadraws"
