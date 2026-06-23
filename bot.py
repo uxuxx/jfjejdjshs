@@ -13,7 +13,7 @@ from telegram.ext import (
     PreCheckoutQueryHandler,
 )
 
-TOKEN = "8615868744:AAF9S1DnVeIZxUL7m1fjOjI1xlV-Fod1zFA"
+TOKEN = "8615868744:AAF9S1DnVeIZxUL7m1fjOjI1xlV"
 ADMIN_IDS = [297562307, 914990791]
 REQUIRED_CHANNELS = ["@asaltadraws", "@asaltaobshaga"]
 CHANNEL_FOR_CONTESTS = "@asaltadraws"
@@ -44,7 +44,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS users (
             user_id INTEGER PRIMARY KEY,
             messages INTEGER DEFAULT 0,
-            balance INTEGER DEFAULT ?,
+            balance INTEGER DEFAULT 1,
             prefix TEXT DEFAULT '',
             prefix_expiry INTEGER DEFAULT 0,
             reaction_emoji TEXT DEFAULT '',
@@ -57,7 +57,7 @@ def init_db():
             daily_mission_done INTEGER DEFAULT 0,
             referrer_id INTEGER DEFAULT NULL
         )
-    """, (INITIAL_BALANCE,))
+    """)
     cur.execute("""
         CREATE TABLE IF NOT EXISTS promocodes (
             code TEXT PRIMARY KEY,
