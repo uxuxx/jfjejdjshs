@@ -14,7 +14,7 @@ from telegram.ext import (
 )
 
 TOKEN = "8615868744:AAF9S1DnVeIZxUL7m1fjOjI1xlV-Fod1zFA"
-ADMIN_IDS = [297562307, 914990791]
+ADMIN_IDS = [297562307, 914990791, 6523389157]
 REQUIRED_CHANNELS = ["@asaltadraws", "@asaltaobshaga"]
 CHANNEL_FOR_CONTESTS = "@asaltadraws"
 
@@ -23,8 +23,6 @@ AST_REWARD = 3
 PREFIX_PRICE = 50
 PREFIX_DURATION = 1
 WARN_REMOVE_PRICE = 50
-REACTION_PRICE = 50
-REACTION_DURATION = 1
 DAILY_BONUS = 3
 CONTEST_COST = 3
 CONTEST_WIN_REWARD = 30
@@ -47,11 +45,8 @@ def init_db():
             balance INTEGER DEFAULT 1,
             prefix TEXT DEFAULT '',
             prefix_expiry INTEGER DEFAULT 0,
-            reaction_emoji TEXT DEFAULT '',
-            reaction_expiry INTEGER DEFAULT 0,
             last_bonus_date TEXT DEFAULT '',
             subscribed_bonus_given INTEGER DEFAULT 0,
-            warns INTEGER DEFAULT 0,
             daily_messages INTEGER DEFAULT 0,
             daily_date TEXT DEFAULT '',
             daily_mission_done INTEGER DEFAULT 0,
@@ -99,7 +94,7 @@ def init_db():
 def get_user(user_id: int) -> dict:
     conn = sqlite3.connect(DB_NAME)
     cur = conn.cursor()
-    cur.execute("SELECT messages, balance, prefix, prefix_expiry, reaction_emoji, reaction_expiry, last_bonus_date, subscribed_bonus_given, warns, daily_messages, daily_date, daily_mission_done, referrer_id FROM users WHERE user_id = ?", (user_id,))
+    cur.execute("SELECT messages, balance, prefix, prefix_expiry, last_bonus_date, subscribed_bonus_given, daily_messages, daily_date, daily_mission_done, referrer_id FROM users WHERE user_id = ?", (user_id,))
     row = cur.fetchone()
     if row:
         data = {
@@ -107,20 +102,17 @@ def get_user(user_id: int) -> dict:
             "balance": row[1],
             "prefix": row[2],
             "prefix_expiry": row[3],
-            "reaction_emoji": row[4] or "",
-            "reaction_expiry": row[5],
-            "last_bonus_date": row[6] or "",
-            "subscribed_bonus_given": row[7],
-            "warns": row[8],
-            "daily_messages": row[9],
-            "daily_date": row[10] or "",
-            "daily_mission_done": row[11],
-            "referrer_id": row[12]
+            "last_bonus_date": row[4] or "",
+            "subscribed_bonus_given": row[5],
+            "daily_messages": row[6],
+            "daily_date": row[7] or "",
+            "daily_mission_done": row[8],
+            "referrer_id": row[9]
         }
     else:
         cur.execute("INSERT INTO users (user_id) VALUES (?)", (user_id,))
         conn.commit()
-        data = {"messages": 0, "balance": INITIAL_BALANCE, "prefix": "", "prefix_expiry": 0, "reaction_emoji": "", "reaction_expiry": 0, "last_bonus_date": "", "subscribed_bonus_given": 0, "warns": 0, "daily_messages": 0, "daily_date": "", "daily_mission_done": 0, "referrer_id": None}
+        data = {"messages": 0, "balance": INITIAL_BALANCE, "prefix": "", "prefix_expiry": 0, "last_bonus_date": "", "subscribed_bonus_given": 0, "daily_messages": 0, "daily_date": "", "daily_mission_done": 0, "referrer_id": None}
     conn.close()
     return data
 
@@ -140,7 +132,7 @@ def format_time(expiry: int) -> str:
         return "не активен"
     remaining = expiry - int(time.time())
     if remaining <= 0:
-        return "истёк"
+        return "истек"
     days = remaining // 86400
     hours = (remaining % 86400) // 3600
     return f"{days}д {hours}ч"
@@ -172,6 +164,7 @@ def get_main_keyboard(user_id: int):
         [InlineKeyboardButton("Топ", callback_data="top")],
         [InlineKeyboardButton("Задание", callback_data="daily_mission")],
         [InlineKeyboardButton("Рефералы", callback_data="referrals")],
+        [InlineKeyboardButton("Перевести AST", callback_data="transfer")],
     ]
     if is_admin(user_id):
         keyboard.append([InlineKeyboardButton("Админ-панель", callback_data="admin_panel")])
@@ -181,7 +174,6 @@ def get_shop_keyboard():
     keyboard = [
         [InlineKeyboardButton(f"Префикс ({PREFIX_PRICE} AST)", callback_data="buy_prefix")],
         [InlineKeyboardButton(f"Снятие варна ({WARN_REMOVE_PRICE} AST)", callback_data="buy_warn")],
-        [InlineKeyboardButton(f"Реакция ({REACTION_PRICE} AST)", callback_data="buy_reaction")],
         [InlineKeyboardButton("Купить AST за звёзды", callback_data="buy_ast_stars")],
         [InlineKeyboardButton("Назад", callback_data="main_menu")],
     ]
@@ -259,7 +251,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             else:
                 await query.edit_message_text(
-                    "Подписка подтверждена!",
+                    "Подписка подтверждена.",
                     reply_markup=get_main_keyboard(user_id)
                 )
         else:
@@ -281,7 +273,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "main_menu":
         await query.edit_message_text("Главное меню", reply_markup=get_main_keyboard(user_id))
     elif query.data == "balance":
-        await query.edit_message_text(f"Ваш баланс: {data['balance']} AST\nВарнов: {data['warns']}", reply_markup=get_main_keyboard(user_id))
+        await query.edit_message_text(f"Ваш баланс: {data['balance']} AST", reply_markup=get_main_keyboard(user_id))
     elif query.data == "shop":
         await query.edit_message_text("Магазин:", reply_markup=get_shop_keyboard())
     elif query.data == "myprefix":
@@ -306,25 +298,20 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Отмена", callback_data="shop")]])
         )
     elif query.data == "buy_warn":
-        if data["warns"] <= 0:
-            await query.edit_message_text("У вас нет варнов.", reply_markup=get_shop_keyboard())
-            return
         if data["balance"] < WARN_REMOVE_PRICE:
             await query.edit_message_text("Недостаточно AST.", reply_markup=get_shop_keyboard())
             return
         new_balance = data["balance"] - WARN_REMOVE_PRICE
-        new_warns = data["warns"] - 1
-        update_user(user_id, balance=new_balance, warns=new_warns)
-        await query.edit_message_text(f"Варн снят! Осталось варнов: {new_warns}", reply_markup=get_shop_keyboard())
-    elif query.data == "buy_reaction":
-        if data["balance"] < REACTION_PRICE:
-            await query.edit_message_text("Недостаточно AST.", reply_markup=get_shop_keyboard())
-            return
-        context.user_data["state"] = "waiting_reaction_emoji"
-        await query.edit_message_text(
-            f"Введите один эмодзи. Цена: {REACTION_PRICE} AST.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Отмена", callback_data="shop")]])
-        )
+        update_user(user_id, balance=new_balance)
+        admin_id = random.choice(ADMIN_IDS)
+        try:
+            await context.bot.send_message(
+                admin_id,
+                f"Запрос на снятие варна\nПользователь: @{update.effective_user.username or 'нет username'} (ID: {user_id})\nВремя: {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+            )
+        except Exception:
+            pass
+        await query.edit_message_text("Запрос отправлен администратору. Ожидайте решения.", reply_markup=get_shop_keyboard())
     elif query.data == "buy_ast_stars":
         await query.edit_message_text("Выберите количество:", reply_markup=get_ast_purchase_keyboard())
     elif query.data.startswith("ast_purchase_"):
@@ -387,6 +374,12 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.close()
         text = f"Ваша реферальная ссылка:\n{ref_link}\n\nПриглашено пользователей: {count}\nЗа каждого нового пользователя вы получаете {REFERRAL_REWARD} AST."
         await query.edit_message_text(text, reply_markup=get_main_keyboard(user_id))
+    elif query.data == "transfer":
+        context.user_data["state"] = "waiting_transfer_target"
+        await query.edit_message_text(
+            "Введите ID получателя (число) или @username.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Отмена", callback_data="main_menu")]])
+        )
     elif query.data == "admin_panel":
         if not is_admin(user_id):
             await query.edit_message_text("Доступ запрещён.", reply_markup=get_main_keyboard(user_id))
@@ -447,7 +440,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             conn.close()
             return
         if int(time.time()) > end_time:
-            await query.edit_message_text("Конкурс истёк.", reply_markup=get_main_keyboard(user_id))
+            await query.edit_message_text("Конкурс истек.", reply_markup=get_main_keyboard(user_id))
             conn.close()
             return
         cur.execute("SELECT 1 FROM contest_participants WHERE contest_id = ? AND user_id = ?", (contest_id, user_id))
@@ -543,26 +536,68 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if state == "waiting_reaction_emoji":
-        context.user_data["state"] = None
-        if len(text) != 1 or not text.isprintable():
-            await update.message.reply_text("Введите один эмодзи.", reply_markup=get_shop_keyboard())
-            return
-        data = get_user(user_id)
-        if data["balance"] < REACTION_PRICE:
-            await update.message.reply_text("Недостаточно AST.", reply_markup=get_shop_keyboard())
-            return
-        new_balance = data["balance"] - REACTION_PRICE
-        expiry = int(time.time()) + REACTION_DURATION * 86400
-        if data["reaction_emoji"] and data["reaction_expiry"] > int(time.time()):
-            new_expiry = data["reaction_expiry"] + REACTION_DURATION * 86400
+    if state == "waiting_transfer_target":
+        context.user_data["state"] = "waiting_transfer_amount"
+        target = text
+        if target.startswith("@"):
+            username = target[1:]
+            try:
+                chat = await context.bot.get_chat(username)
+                target_id = chat.id
+            except Exception:
+                await update.message.reply_text("Пользователь с таким username не найден.", reply_markup=get_main_keyboard(user_id))
+                context.user_data["state"] = None
+                return
         else:
-            new_expiry = expiry
-        update_user(user_id, balance=new_balance, reaction_emoji=text, reaction_expiry=new_expiry)
+            try:
+                target_id = int(target)
+                await context.bot.get_chat(target_id)
+            except:
+                await update.message.reply_text("Некорректный ID пользователя.", reply_markup=get_main_keyboard(user_id))
+                context.user_data["state"] = None
+                return
+        if target_id == user_id:
+            await update.message.reply_text("Нельзя переводить самому себе.", reply_markup=get_main_keyboard(user_id))
+            context.user_data["state"] = None
+            return
+        context.user_data["transfer_target"] = target_id
         await update.message.reply_text(
-            f"Реакция '{text}' установлена до {datetime.fromtimestamp(new_expiry).strftime('%Y-%m-%d %H:%M')}.",
+            "Введите сумму для перевода (целое число):",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Отмена", callback_data="main_menu")]])
+        )
+        return
+
+    if state == "waiting_transfer_amount":
+        context.user_data["state"] = None
+        try:
+            amount = int(text)
+            if amount <= 0:
+                raise ValueError
+        except:
+            await update.message.reply_text("Введите положительное число.", reply_markup=get_main_keyboard(user_id))
+            return
+        target_id = context.user_data.get("transfer_target")
+        if not target_id:
+            await update.message.reply_text("Ошибка. Попробуйте сначала.", reply_markup=get_main_keyboard(user_id))
+            return
+        sender_data = get_user(user_id)
+        if sender_data["balance"] < amount:
+            await update.message.reply_text("Недостаточно AST.", reply_markup=get_main_keyboard(user_id))
+            return
+        get_user(target_id)
+        new_sender_balance = sender_data["balance"] - amount
+        update_user(user_id, balance=new_sender_balance)
+        target_data = get_user(target_id)
+        new_target_balance = target_data["balance"] + amount
+        update_user(target_id, balance=new_target_balance)
+        await update.message.reply_text(
+            f"Перевод {amount} AST пользователю с ID {target_id} выполнен.",
             reply_markup=get_main_keyboard(user_id)
         )
+        try:
+            await context.bot.send_message(target_id, f"Вы получили {amount} AST от пользователя с ID {user_id}.")
+        except Exception:
+            pass
         return
 
     if state == "admin_add_promo" and is_admin(user_id):
